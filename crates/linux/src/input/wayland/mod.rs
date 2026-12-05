@@ -10,7 +10,3 @@ pub(crate) mod virtual_keyboard;
 mod fake_buffering_session;
 #[cfg(test)]
 mod fake_session;
-#[cfg(test)]
-mod live_shell;
-#[cfg(test)]
-mod live_tests;

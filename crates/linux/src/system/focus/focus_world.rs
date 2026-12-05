@@ -2,7 +2,7 @@ use std::{cell::RefCell, time::Duration};
 
 use agent_desktop_core::{AdapterError, Deadline, SignalFilter, WaitWakeup, WindowInfo};
 
-use super::focus_window::{FocusWorld, Session};
+use super::focus_window::{Activation, FocusWorld, Session};
 use crate::system::bus::bus_deadline::within;
 use crate::system::display::display_server::{DisplayServer, session_server};
 use crate::system::focus::focus_frame_view::FrameView;
@@ -14,8 +14,10 @@ use crate::system::process::{proc_stat, process_facts};
 use crate::system::registry::toolkit;
 use crate::system::window::foreign::foreign_focus;
 use crate::system::window::foreign::foreign_route::through_link;
+use crate::system::window::listed_frame::listed_frame;
 use crate::system::window::window_client::ClientWorld;
 use crate::system::window::window_filter::frame_state;
+use crate::system::x11::FrameFacts;
 use crate::system::x11::control::activate::active_window_within;
 use crate::system::x11::control::activate_error::ActivateError;
 use crate::system::x11::control::control_error::ControlError;
@@ -200,7 +202,7 @@ impl FocusWorld for LiveWorld<'_> {
         overview_open()
     }
 
-    fn foreign_focus(&self, win: &WindowInfo) -> Option<Result<(), AdapterError>> {
+    fn foreign_focus(&self, win: &WindowInfo) -> Option<Result<Activation, AdapterError>> {
         through_link(win, self.deadline, foreign_focus::activate)
     }
 
@@ -221,6 +223,10 @@ impl ClientWorld for LiveWorld<'_> {
         })
         .ok()
         .flatten()
+    }
+
+    fn frame_facts(&self, win: &WindowInfo) -> Option<FrameFacts> {
+        listed_frame(self.bus, win, self.deadline)
     }
 
     fn global_position(&self) -> bool {

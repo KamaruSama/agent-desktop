@@ -3,7 +3,7 @@ use agent_desktop_core::{AdapterError, DeliverySemantics, ErrorCode};
 use super::fake::*;
 use super::*;
 
-fn wayland(route: Option<Result<(), AdapterError>>) -> World {
+fn wayland(route: Option<Result<Activation, AdapterError>>) -> World {
     let mut world = World::new(Some(OTHER));
     world.session = Session::Wayland;
     world.foreign = route;
@@ -26,7 +26,7 @@ fn a_wayland_session_without_a_manager_keeps_its_wayland_refusal() {
 
 #[test]
 fn a_wayland_session_with_a_route_returns_the_route_success() {
-    let world = wayland(Some(Ok(())));
+    let world = wayland(Some(Ok(Activation::Sent)));
     run(&world, &window(), budget()).expect("the compositor activated the window");
     assert_eq!(world.foreign_calls.get(), 1);
     assert_eq!(world.sends(), 0);
@@ -45,7 +45,7 @@ fn a_wayland_session_with_a_route_returns_the_route_failure_unchanged() {
 
 #[test]
 fn the_route_needs_neither_the_frame_nor_a_display_client() {
-    let mut world = wayland(Some(Ok(())));
+    let mut world = wayland(Some(Ok(Activation::Sent)));
     world.frame_active.set(Some(false));
     world.state = X11State::Unavailable;
     run(&world, &window(), budget()).expect("only the compositor's answer counts");
@@ -53,7 +53,7 @@ fn the_route_needs_neither_the_frame_nor_a_display_client() {
 
 #[test]
 fn a_stopped_application_never_reaches_the_route() {
-    let mut world = wayland(Some(Ok(())));
+    let mut world = wayland(Some(Ok(Activation::Sent)));
     world.stopped = true;
     assert_eq!(failure(&world).code, ErrorCode::AppUnresponsive);
     assert_eq!(world.foreign_calls.get(), 0);
@@ -62,11 +62,11 @@ fn a_stopped_application_never_reaches_the_route() {
 #[test]
 fn x11_and_missing_display_sessions_never_reach_the_route() {
     let mut x11 = World::new(Some(OTHER));
-    x11.foreign = Some(Ok(()));
+    x11.foreign = Some(Ok(Activation::Sent));
     run(&x11, &window(), budget()).expect("the window manager grants it");
     let mut dark = World::new(Some(OTHER));
     dark.session = Session::NoDisplay;
-    dark.foreign = Some(Ok(()));
+    dark.foreign = Some(Ok(Activation::Sent));
     assert_eq!(failure(&dark).code, ErrorCode::PlatformNotSupported);
     assert_eq!(x11.foreign_calls.get() + dark.foreign_calls.get(), 0);
 }

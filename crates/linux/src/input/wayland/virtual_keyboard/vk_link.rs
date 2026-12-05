@@ -14,7 +14,7 @@ use super::keymap_file::sealed_keymap;
 use super::vk_port::VkPort;
 use super::vk_state::VkState;
 use crate::system::display::display_env::DisplayEnv;
-use crate::system::display::wayland_link::{connect, roundtrip};
+use crate::system::wayland_link::{connect, roundtrip};
 
 const MANAGER_VERSION: u32 = 1;
 const SEAT_VERSION: u32 = 1;

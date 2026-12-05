@@ -18,16 +18,12 @@ fn unless_gone(world: &impl World, error: AdapterError) -> Result<bool, AdapterE
     }
 }
 
-fn not_delivered(error: AdapterError) -> AdapterError {
-    error.with_disposition(DeliverySemantics::not_delivered())
-}
-
 fn failure_of(world: &impl World, request: &Request<'_>, error: ControlError) -> AdapterError {
     match error {
-        ControlError::TimedOut => not_delivered(world.timeout_error()),
-        ControlError::StaleWindow => not_delivered(AdapterError::stale_ref_because(
+        ControlError::TimedOut => world.timeout_error().unsent(),
+        ControlError::StaleWindow => AdapterError::stale_ref_because(
             "The close target's window owner or process instance changed or could not be verified",
-        )),
+        ),
         ControlError::SendFailed => {
             refusal::send_failed(request, error).with_disposition(DeliverySemantics::uncertain())
         }
@@ -56,7 +52,7 @@ fn fan_out(
                 delivery = DeliverySemantics::delivered_unverified();
             }
             Err(ControlError::BadWindow) => {}
-            Err(ControlError::StaleWindow) if sent > 0 => break,
+            Err(ControlError::StaleWindow) if sent > 0 && world.has_foreign_route() => break,
             Err(error @ ControlError::StaleWindow) => {
                 return Err(failure_of(world, request, error).with_disposition(delivery));
             }
@@ -101,9 +97,7 @@ fn request_close(world: &impl World, request: &Request<'_>) -> Result<bool, Adap
         }
         ControlRead::Unavailable if world.remaining().is_zero() => {
             let error = world.frames_unanswered().err();
-            return Err(not_delivered(
-                error.unwrap_or_else(|| world.timeout_error()),
-            ));
+            return Err(error.unwrap_or_else(|| world.timeout_error()).unsent());
         }
         ControlRead::Unavailable => {
             let error = world.frames_unanswered().err();
@@ -121,9 +115,18 @@ fn request_close(world: &impl World, request: &Request<'_>) -> Result<bool, Adap
     if windows.is_empty() && !world.has_foreign_route() {
         return unless_gone(world, windowless_answer(world, request));
     }
-    let standing = Standing::of(world, windows);
+    if world.on_wayland() && !world.has_foreign_route() && !request.policy.allow_focus_steal {
+        return Err(refusal::wayland_headless_graceful(request));
+    }
+    let standing = match Standing::of(world, windows) {
+        Ok(standing) => standing,
+        Err(error) => return unless_gone(world, error.unsent()),
+    };
     if standing.has_dialog() {
         return Err(refusal::dialog_pending(request, &standing, false));
+    }
+    if standing.dialogs_unknown() {
+        return Err(refusal::dialogs_unknown(request));
     }
     let contested = world.contested_windows();
     if contested > 0 {
@@ -234,6 +237,9 @@ pub(super) fn close(world: &impl World, request: &Request<'_>) -> Result<bool, A
     ))
 }
 
+#[cfg(test)]
+#[path = "dialog_tests.rs"]
+mod dialog_tests;
 #[cfg(test)]
 #[path = "graceful_tests.rs"]
 mod tests;

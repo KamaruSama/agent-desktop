@@ -11,7 +11,7 @@ use wayland_protocols_misc::zwp_virtual_keyboard_v1::client::zwp_virtual_keyboar
     self, ZwpVirtualKeyboardV1,
 };
 
-use crate::system::display::wayland_link::SyncDone;
+use crate::system::wayland_link::SyncDone;
 
 pub(super) const MANAGER_INTERFACE: &str = "zwp_virtual_keyboard_manager_v1";
 pub(super) const SEAT_INTERFACE: &str = "wl_seat";

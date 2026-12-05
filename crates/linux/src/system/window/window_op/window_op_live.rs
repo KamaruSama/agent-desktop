@@ -10,13 +10,14 @@ use crate::system::process::process_lookup::Lookup;
 use crate::system::window::foreign::foreign_op;
 use crate::system::window::foreign::foreign_route::through_link;
 use crate::system::window::window_client::ClientWorld;
+use crate::system::x11::control::allowed_actions::AllowedActions;
 use crate::system::x11::control::control_error::ControlError;
 use crate::system::x11::control::control_send::{WindowWrite, write_window};
 use crate::system::x11::control::window_facts::{WindowFacts, read_facts};
 use crate::system::x11::control::{ControlRead, xwayland_clients};
 use crate::system::x11::stacking::stacking_source::StackingSource;
 use crate::system::x11::twin_tie::Twins;
-use crate::system::x11::{DisplayReader, X11Client, X11State};
+use crate::system::x11::{DisplayReader, FrameFacts, X11Client, X11State};
 use crate::system::{
     SharedBus, list_displays,
     process::{proc_stat, process_facts},
@@ -58,6 +59,10 @@ impl ClientWorld for Live<'_> {
     fn twins(&self, win: &WindowInfo) -> Option<Twins> {
         self.frame.twins(win)
     }
+
+    fn frame_facts(&self, win: &WindowInfo) -> Option<FrameFacts> {
+        self.frame.frame_facts(win)
+    }
 }
 
 impl OpWorld for Live<'_> {
@@ -91,6 +96,13 @@ impl OpWorld for Live<'_> {
 
     fn facts(&self, client: u32) -> ControlRead<WindowFacts> {
         read_facts(client, &self.owner, self.deadline)
+    }
+
+    fn allowed(&self, client: u32) -> AllowedActions {
+        read_facts(client, &self.owner, self.deadline)
+            .ready()
+            .map(|facts| facts.allowed)
+            .unwrap_or_default()
     }
 
     fn write(&self, client: u32, write: &WindowWrite) -> Result<(), ControlError> {

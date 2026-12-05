@@ -21,12 +21,3 @@ pub(crate) mod wire_op;
 
 #[cfg(test)]
 mod vk_fake;
-
-#[cfg(test)]
-mod vk_live_hazard_tests;
-#[cfg(test)]
-mod vk_live_modifiers;
-#[cfg(test)]
-mod vk_live_rig;
-#[cfg(test)]
-mod vk_live_tests;

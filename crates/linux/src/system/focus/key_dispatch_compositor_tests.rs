@@ -40,8 +40,8 @@ fn a_named_window_the_compositor_does_not_call_activated_is_not_exactly_focused(
         deadline: deadline(),
     })
     .unwrap_err();
-    assert_eq!(error.code, ErrorCode::StaleRef);
-    assert_eq!(check_of(&error).as_deref(), Some("exact_window_focus"));
+    assert_eq!(error.code, ErrorCode::ActionFailed);
+    assert_eq!(check_of(&error).as_deref(), Some("window_active"));
     assert!(not_delivered(&error));
     assert!(physical.sent_nothing());
 }

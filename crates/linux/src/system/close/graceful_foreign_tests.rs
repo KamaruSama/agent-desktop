@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use agent_desktop_core::{AppInfo, DeliverySemantics, ErrorCode, ProcessId};
+use agent_desktop_core::{AppInfo, DeliverySemantics, ErrorCode, InteractionPolicy, ProcessId};
 
 use super::super::Request;
 use super::super::fake::{Fake, dialog, window};
@@ -15,6 +15,7 @@ fn request() -> Request<'static> {
         pid: 42,
         instance: Some("t"),
         force: false,
+        policy: InteractionPolicy::headless(),
     }
 }
 
@@ -100,13 +101,15 @@ fn a_window_that_closes_and_ends_the_process_is_a_verified_exit() {
     world.windows = ControlRead::Ready(vec![titled(1, "Docs")]);
     world.exits_on_close = true;
     let app = AppInfo {
+        aliases: Vec::new(),
         name: "Files".to_owned(),
         pid: ProcessId::new(42),
         bundle_id: None,
         process_instance: Some("t".to_owned()),
         presentation: None,
     };
-    let report = super::super::run_report(&world, &app, false).expect("closed");
+    let report = super::super::run_report(&world, &app, false, InteractionPolicy::headless())
+        .expect("closed");
     assert_eq!(
         report.disposition(),
         DeliverySemantics::delivered_verified()

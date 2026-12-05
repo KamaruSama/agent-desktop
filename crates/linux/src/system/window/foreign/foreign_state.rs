@@ -9,10 +9,10 @@ use wayland_protocols_wlr::foreign_toplevel::v1::client::zwlr_foreign_toplevel_m
     self, EVT_TOPLEVEL_OPCODE, ZwlrForeignToplevelManagerV1,
 };
 
+use super::foreign_global::Global;
 use super::foreign_record::ToplevelRecord;
 use super::foreign_roster::Roster;
-use crate::system::display::display_wayland_state::Global;
-use crate::system::display::wayland_link::SyncDone;
+use crate::system::wayland_link::SyncDone;
 
 /// What the compositor has said about its toplevels so far, filled in by the
 /// event handlers while the connection is dispatched.

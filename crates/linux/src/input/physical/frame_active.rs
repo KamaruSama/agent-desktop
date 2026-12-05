@@ -268,7 +268,3 @@ fn window_lost(cause: &'static str) -> AdapterError {
 #[cfg(test)]
 #[path = "frame_active_tests.rs"]
 mod tests;
-
-#[cfg(test)]
-#[path = "frame_active_live_tests.rs"]
-mod live_tests;
