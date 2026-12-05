@@ -12,7 +12,7 @@ use crate::system::x11::twin_tie::Twins;
 use crate::system::x11::window::desktop_placement::DesktopPlacement;
 use crate::system::x11::window::window_flags::WindowFlags;
 use crate::system::x11::window::window_kind::WindowKind;
-use crate::system::x11::{FrameExtents, X11Client};
+use crate::system::x11::{FrameExtents, FrameFacts, X11Client};
 
 pub(super) const CLIENT: u32 = 0x0040_0003;
 pub(super) const OTHER: u32 = 0x0060_0001;
@@ -55,8 +55,9 @@ pub(super) struct World {
     pub(super) menu_open: bool,
     pub(super) app_frame_active: bool,
     pub(super) twins: Option<Twins>,
-    pub(super) foreign: Option<Result<(), AdapterError>>,
+    pub(super) foreign: Option<Result<Activation, AdapterError>>,
     pub(super) foreign_calls: Cell<u32>,
+    pub(super) frame_facts: Option<FrameFacts>,
 }
 
 pub(super) fn facts() -> ProcessFacts {
@@ -74,7 +75,7 @@ pub(super) fn x11_client(id: u32, title: &str) -> X11Client {
         id,
         hidden: false,
         pid: Some(100),
-        title: title.to_owned(),
+        title: title.into(),
         extents: None,
         bounds: None,
     }
@@ -119,6 +120,7 @@ impl World {
             twins: None,
             foreign: None,
             foreign_calls: Cell::new(0),
+            frame_facts: None,
         }
     }
 
@@ -142,6 +144,10 @@ impl ClientWorld for World {
 
     fn twins(&self, _win: &WindowInfo) -> Option<Twins> {
         self.twins.clone()
+    }
+
+    fn frame_facts(&self, _win: &WindowInfo) -> Option<FrameFacts> {
+        self.frame_facts.clone()
     }
 }
 
@@ -229,7 +235,7 @@ impl FocusWorld for World {
         self.overview
     }
 
-    fn foreign_focus(&self, _win: &WindowInfo) -> Option<Result<(), AdapterError>> {
+    fn foreign_focus(&self, _win: &WindowInfo) -> Option<Result<Activation, AdapterError>> {
         self.foreign_calls.set(self.foreign_calls.get() + 1);
         self.foreign.clone()
     }

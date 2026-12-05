@@ -8,6 +8,7 @@ use super::super::{
     world::{World, answered_frames},
 };
 use super::close;
+use crate::system::menu::nested_dialogs::NestedDialogs;
 use crate::system::process::{liveness::Liveness, process_lookup::Lookup};
 use crate::system::registry::registry_frames::RootRead;
 use crate::system::signal::{Signal, signal_sent::Sent};
@@ -24,7 +25,7 @@ use crate::system::x11::{
     control::{ControlRead, control_error::ControlError},
     window::toplevel::Toplevel,
 };
-use agent_desktop_core::{AdapterError, Deadline, DeliverySemantics, ErrorCode};
+use agent_desktop_core::{AdapterError, Deadline, DeliverySemantics, ErrorCode, InteractionPolicy};
 
 struct MappedPort {
     inner: FakePort,
@@ -84,8 +85,11 @@ impl World for RouteWorld {
     fn toplevels_late(&self) -> ControlRead<Vec<Toplevel>> {
         self.toplevels()
     }
-    fn nested_dialogs(&self) -> Vec<String> {
-        Vec::new()
+    fn nested_dialogs(&self) -> Result<NestedDialogs, AdapterError> {
+        Ok(NestedDialogs {
+            titles: Vec::new(),
+            complete: true,
+        })
     }
     fn request_close(&self, id: u32) -> Result<(), ControlError> {
         self.route.close(id, deadline())
@@ -148,6 +152,7 @@ fn request() -> Request<'static> {
         pid: 7,
         instance: Some("t"),
         force: false,
+        policy: InteractionPolicy::headless(),
     }
 }
 

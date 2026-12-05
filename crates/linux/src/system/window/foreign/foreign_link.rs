@@ -14,9 +14,9 @@ use super::foreign_hypr_protocol::hyprland_toplevel_mapping_manager_v1::Hyprland
 use super::foreign_port::ToplevelPort;
 use super::foreign_record::ToplevelRecord;
 use super::foreign_request::ToplevelRequest;
+use super::foreign_socket::{connect, roundtrip};
 use super::foreign_state::ForeignState;
 use crate::system::display::display_env::DisplayEnv;
-use crate::system::display::wayland_link::{connect, roundtrip};
 use crate::system::x11::control::control_error::ControlError;
 
 const MANAGER_INTERFACE: &str = "zwlr_foreign_toplevel_manager_v1";

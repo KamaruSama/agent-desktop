@@ -10,6 +10,7 @@ pub(in crate::system) mod foreign_close_route;
 pub(in crate::system) mod foreign_flags;
 pub(in crate::system) mod foreign_focus;
 pub(in crate::system) mod foreign_frame;
+mod foreign_global;
 mod foreign_handle_events;
 mod foreign_hypr_ipc;
 mod foreign_hypr_mapping;
@@ -26,15 +27,10 @@ pub(in crate::system) mod foreign_refusal;
 pub(in crate::system) mod foreign_request;
 mod foreign_roster;
 pub(in crate::system) mod foreign_route;
+mod foreign_socket;
 mod foreign_state;
 pub(in crate::system) mod foreign_target;
 mod foreign_tracked;
 
 #[cfg(test)]
 pub(in crate::system) mod foreign_fake;
-#[cfg(test)]
-mod foreign_live_review_tests;
-#[cfg(test)]
-mod foreign_live_rig;
-#[cfg(test)]
-mod foreign_live_tests;

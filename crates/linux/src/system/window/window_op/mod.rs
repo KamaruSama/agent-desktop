@@ -1,17 +1,15 @@
 use std::time::Duration;
 
 use agent_desktop_core::{
-    AdapterError, Deadline, DeliverySemantics, ErrorCode, InteractionLease, OperationReport,
-    OperationTarget, Rect, WindowInfo, WindowOp,
+    AdapterError, Deadline, DeliverySemantics, ErrorCode, InteractionLease, InteractionPolicy,
+    OperationReport, OperationTarget, Rect, WindowInfo, WindowOp,
 };
 use serde_json::Value;
 
-use self::hold::{
-    confirm_rectangle, give_back_place, holds_place, is_resize, move_client, remember_place,
-};
+use self::hold::{confirm_rectangle, holds_place, is_resize, move_client, remember_place};
 use self::live::Live;
 use self::owner::{ensure_owned_after, ensure_owned_before};
-use self::refuse::{no_client, refused, unreadable, unsupported_session, write_failed};
+use self::refuse::{no_client, unsupported_session, write_failed};
 use super::window_client::{ClientWorld, client_of};
 use super::window_op::window_op_shadow::{Shadow, to_client, to_visible, visible_of};
 use super::window_op::window_op_verdict::{
@@ -19,10 +17,11 @@ use super::window_op::window_op_verdict::{
 };
 use crate::system::SharedBus;
 use crate::system::focus::focus_cause::Cause;
-use crate::system::focus::restore_minimized::{Lifted, still_hidden};
+use crate::system::focus::restore_minimized::Lifted;
 use crate::system::process::process_lookup::Lookup;
 use crate::system::x11::X11Client;
 use crate::system::x11::control::ControlRead;
+use crate::system::x11::control::allowed_actions::AllowedActions;
 use crate::system::x11::control::control_error::ControlError;
 use crate::system::x11::control::control_send::WindowWrite;
 use crate::system::x11::control::window_facts::WindowFacts;
@@ -40,6 +39,9 @@ trait OpWorld: ClientWorld {
     /// The client the window manager reports active.
     fn active_client(&self) -> Option<u32>;
     fn facts(&self, client: u32) -> ControlRead<WindowFacts>;
+    /// What the window manager lists as allowed for the window, unknown when
+    /// it lists nothing or cannot be read.
+    fn allowed(&self, client: u32) -> AllowedActions;
     fn write(&self, client: u32, write: &WindowWrite) -> Result<(), ControlError>;
     fn lift(&self, client: u32) -> Result<Lifted, AdapterError>;
     /// Whether GNOME Shell reports its Activities Overview open; read once,
@@ -159,48 +161,6 @@ fn apply(
     outcome.map_err(|error| reobserve(world, client, error))
 }
 
-fn read_before(world: &impl OpWorld, client: u32) -> Result<WindowFacts, AdapterError> {
-    match world.facts(client) {
-        ControlRead::Ready(facts) => Ok(facts),
-        _ => Err(unreadable()),
-    }
-}
-
-fn restore(
-    world: &impl OpWorld,
-    win: &WindowInfo,
-    client: u32,
-    deadline: Deadline,
-) -> Result<(), AdapterError> {
-    let mut current = read_before(world, client)?;
-    if current.hidden && world.on_wayland() {
-        return Err(refused(
-            ErrorCode::ActionNotSupported,
-            "wayland_session",
-            "A Wayland compositor refuses to show a minimized window for another client",
-            "Show the window yourself, for example from the overview",
-        ));
-    }
-    if current.hidden {
-        if let Lifted::StillHidden { manager } = world.lift(client)? {
-            return Err(still_hidden(&manager, world.overview_open() == Some(true)));
-        }
-        current = read_before(world, client)
-            .map_err(|error| error.with_disposition(DeliverySemantics::delivered_unverified()))?;
-    }
-    if !current.maximized_vertical && !current.maximized_horizontal {
-        return give_back_place(world, win, client, deadline);
-    }
-    apply(
-        world,
-        win,
-        client,
-        &WindowWrite::SetMaximized(false),
-        deadline,
-    )?;
-    give_back_place(world, win, client, deadline)
-}
-
 fn reobserve(world: &impl OpWorld, client: u32, mut error: AdapterError) -> AdapterError {
     let (ControlRead::Ready(facts), Some(observed)) = (
         world.facts(client),
@@ -220,6 +180,7 @@ fn dispatch(
     world: &impl OpWorld,
     win: &WindowInfo,
     op: &WindowOp,
+    policy: InteractionPolicy,
     deadline: Deadline,
 ) -> Result<(Option<Value>, bool), AdapterError> {
     let write = requested(op)?;
@@ -243,9 +204,12 @@ fn dispatch(
             .timeout_error()
             .with_disposition(DeliverySemantics::not_delivered()));
     }
+    if matches!(op, WindowOp::Maximize | WindowOp::Resize { .. }) {
+        capability::ensure_window_capability(world.allowed(client), op)?;
+    }
     let done = match write {
         Some(write) => apply(world, win, client, &to_client(write, shadow), deadline),
-        None => restore(world, win, client, deadline),
+        None => restoring::restore(world, win, client, policy, deadline),
     };
     done.map(|()| {
         (
@@ -266,9 +230,10 @@ fn run(
     world: &impl OpWorld,
     win: &WindowInfo,
     op: &WindowOp,
+    policy: InteractionPolicy,
     deadline: Deadline,
 ) -> Result<OperationReport, AdapterError> {
-    let dispatched = dispatch(world, win, op, deadline);
+    let dispatched = dispatch(world, win, op, policy, deadline);
     let observed = dispatched
         .as_ref()
         .ok()
@@ -298,13 +263,16 @@ pub(crate) fn window_op(
     bus: &SharedBus,
     win: &WindowInfo,
     op: WindowOp,
+    policy: InteractionPolicy,
     lease: &InteractionLease,
 ) -> Result<OperationReport, AdapterError> {
     OperationTarget::for_window(win)?;
     let deadline = lease.deadline();
-    run(&Live::new(bus, win, deadline)?, win, &op, deadline)
+    run(&Live::new(bus, win, deadline)?, win, &op, policy, deadline)
 }
 
+#[path = "window_op_capability.rs"]
+mod capability;
 #[path = "window_op_hold.rs"]
 mod hold;
 #[path = "window_op_live.rs"]
@@ -313,6 +281,8 @@ mod live;
 mod owner;
 #[path = "window_op_refuse.rs"]
 mod refuse;
+#[path = "window_op_restore.rs"]
+mod restoring;
 pub(in crate::system) mod window_op_shadow;
 pub(in crate::system) mod window_op_verdict;
 #[path = "window_place.rs"]

@@ -10,6 +10,7 @@ use super::foreign_refusal::{control_failure, sync_failure, window_destroyed};
 use super::foreign_request::ToplevelRequest;
 use super::foreign_target::ForeignTarget;
 use crate::system::focus::focus_cause::{Cause, refusal};
+use crate::system::focus::focus_window::Activation;
 
 const ACTIVATION_BUDGET: Duration = Duration::from_secs(2);
 
@@ -24,16 +25,16 @@ pub(in crate::system) fn activate(
     port: &impl ToplevelPort,
     target: &ForeignTarget<'_>,
     deadline: Deadline,
-) -> Result<(), AdapterError> {
+) -> Result<Activation, AdapterError> {
     let id = locate(port, target, deadline)?;
     if flags_of(port, id).is_some_and(|flags| flags.activated) {
-        return Ok(());
+        return Ok(Activation::Quiet);
     }
     port.send(id, ToplevelRequest::Activate)
         .map_err(|error| control_failure(error, deadline))?;
     let limit = deadline.capped(ACTIVATION_BUDGET);
     match await_flags(port, id, |flags| flags.activated, limit) {
-        Awaited::Reached => Ok(()),
+        Awaited::Reached => Ok(Activation::Sent),
         Awaited::Gone => Err(window_destroyed()),
         Awaited::Unmet(_) => Err(not_activated()),
         Awaited::Unsynced(error) => Err(sync_failure(error, deadline)),

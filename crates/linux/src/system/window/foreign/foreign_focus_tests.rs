@@ -7,7 +7,7 @@ use crate::system::window::foreign::foreign_fake::{
 use crate::system::window::foreign::foreign_record::ToplevelRecord;
 use crate::system::x11::control::control_error::ControlError;
 
-fn run(port: &FakePort) -> Result<(), AdapterError> {
+fn run(port: &FakePort) -> Result<Activation, AdapterError> {
     activate(port, &target("Home"), deadline())
 }
 
@@ -18,7 +18,7 @@ fn home(id: u32) -> ToplevelRecord {
 #[test]
 fn an_already_active_window_is_left_alone_and_nothing_is_sent() {
     let port = FakePort::showing(vec![activated(home(1))]);
-    assert!(run(&port).is_ok());
+    assert_eq!(run(&port).expect("active"), Activation::Quiet);
     assert!(port.sent().is_empty());
     assert_eq!(port.refreshes(), 1);
 }
@@ -26,7 +26,7 @@ fn an_already_active_window_is_left_alone_and_nothing_is_sent() {
 #[test]
 fn a_proven_window_gets_activate_and_is_verified_by_the_activated_state() {
     let port = FakePort::showing(vec![home(1), activated(record(2, "Other", "thunar"))]);
-    assert!(run(&port).is_ok());
+    assert_eq!(run(&port).expect("activated"), Activation::Sent);
     assert_eq!(port.sent(), vec![(1, ToplevelRequest::Activate)]);
     let after = port.records();
     assert!(after[0].flags.activated && !after[1].flags.activated);
